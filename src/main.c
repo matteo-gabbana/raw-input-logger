@@ -13,20 +13,36 @@ void handle_signal_interruption(int signal) {
     running = 0;
 }
 
-int main(int argc, char *argv[]) {
+int main(/* int argc, char *argv[] */ void) {
 
-    if (argc < 2) {
-        fprintf(stderr, "Use: sudo %s /dev/input/eventX\n", argv[0]);
-        return 1;
-    }
+    // if (argc < 2) {
+    //     fprintf(stderr, "Use: sudo %s /dev/input/eventX\n", argv[0]);
+    //     return 1;
+    // }
 
     // SIGINT = Ctrl+C
     signal(SIGINT, handle_signal_interruption);
 
     // argv[1] = /dev/input/eventX
-    const char *DEVICE_PATH = argv[1];
+    // const char *DEVICE_PATH = argv[1];
 
-    int file_descriptor = open(DEVICE_PATH, O_RDONLY);
+    char device_path[64];
+    int event_number;
+
+    printf("\nSelect the device you want to track:\n");
+    printf("[4]  2.4g wireless keyboard\n");
+    printf("[5]  2.4g wireless mouse\n");
+    printf("[10] touchpad\n");
+    printf("[19] pebble k380s bluetooth keyboard\n> ");
+
+    if (scanf("%d", &event_number) != 1) {
+        fprintf(stderr, "!\n");
+        return 1;
+    }
+
+    snprintf(device_path, sizeof(device_path), "/dev/input/event%d", event_number);
+
+    int file_descriptor = open(device_path, O_RDONLY);
     // -1 = error, 0 = stdin (keyboard), 1 = stdout (monitor), 2 = stderr
 
     if (file_descriptor == -1) {
@@ -36,7 +52,7 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    printf("\nListening on %s... (Press Ctrl+C or ESC to quit)\n\n", DEVICE_PATH);
+    printf("\nListening on %s... (Press Ctrl+C to quit)\n\n", device_path);
 
     struct input_event event;
 
@@ -51,38 +67,85 @@ int main(int argc, char *argv[]) {
             if (errno == EINTR) {
                 continue;
             }
-            perror("Read error!");
+            perror("Read error!\n");
             close(file_descriptor);
             return 1;
         }
 
         // if we get less bytes than the full size of an input event, we may be reading memory garbage
         if (bytes != sizeof(event)) {
-            fprintf(stderr, "Unvalid/incomplete read: %zd byte\n", bytes);
+            fprintf(stderr, "Unvalid/incomplete read: %zd byte\n\n", bytes);
             continue;
         }
 
-        // EV_KEY = button event
-        if (event.type == EV_KEY) {
-            char *state;
-            if (event.value == 1) {
-                state = "PRESS";
-            } else if (event.value == 0) {
-                state = "RELEASE";
-            } else {
-                state = "REPEAT";
-            }
+        switch (event_number) {
 
-            // KEY_ESC = esc = code 1
-            if (event.code == KEY_ESC && event.value == 1) {
+            // tastiera wireless vecchia
+            // posso lasciare vuoto
+            case 4:
+                
                 break;
-            }
 
-            printf("[%ld.%06ld] EV_KEY | code: %3u | %s\n", event.time.tv_sec, event.time.tv_usec, event.code, state);
+            // mouse wireless
+            case 5:
+                
+                break;
+
+            // touchpad
+            case 10:
+
+                switch (event.type) {
+                    case EV_KEY:
+                        char *state;
+                        if (event.value == 1) {
+                            state = "PRESS";
+                        } else if (event.value == 0) {
+                            state = "RELEASE";
+                        } else {
+                            state = "REPEAT";
+                        }
+                        printf("[%ld.%06ld] EV_KEY | code: %3u | %s\n", event.time.tv_sec, event.time.tv_usec, event.code, state);
+                        break;
+                    case EV_ABS:
+                        if (event.code == ABS_X || event.code == ABS_MT_POSITION_X) {
+                            printf("[%ld.%06ld] EV_ABS | X = %d\n", event.time.tv_sec, event.time.tv_usec, event.value);
+                        } else if (event.code == ABS_Y || event.code == ABS_MT_POSITION_Y) {
+                            printf("[%ld.%06ld] EV_ABS | Y = %d\n", event.time.tv_sec, event.time.tv_usec, event.value);
+                        } else if (event.code == ABS_MT_TRACKING_ID) {
+                            // -1 = the finger has been raised
+                            printf("[%ld.%06ld] EV_ABS | TRACKING_ID = %d\n", event.time.tv_sec, event.time.tv_usec, event.value);
+                        } else {
+                            printf("[%ld.%06ld] EV_ABS | code: %u | val: %d\n", event.time.tv_sec, event.time.tv_usec, event.code, event.value);
+                        }
+                        break;
+                }
+                
+                break;
+                
+            // pebble k380s
+            case 19:
+
+                switch (event.type) {
+                    case EV_KEY:
+                        char *state;
+                        if (event.value == 1) {
+                            state = "PRESS";
+                        } else if (event.value == 0) {
+                            state = "RELEASE";
+                        } else {
+                            state = "REPEAT";
+                        }
+                        printf("[%ld.%06ld] EV_KEY | code: %3u | %s\n", event.time.tv_sec, event.time.tv_usec, event.code, state);
+
+                        break;
+                }
+
+                break;
         }
+
     }
 
-    printf("\nClean exit :) interrupting the device...\n");
+    printf("\nClean exit :) interrupting the device...\n\n");
     close(file_descriptor);
     return 0;
 }
