@@ -5,10 +5,24 @@
 #include <signal.h>
 #include <errno.h>
 
+static const int valid_devices[] = {4, 5, 10, 19};
+static const size_t number_valid_devices = sizeof (valid_devices) / sizeof (valid_devices[0]);
+
+int contains(int event_number) {
+
+    for (size_t i=0; i<number_valid_devices; i++) {
+        if (valid_devices[i] == event_number) {
+            return 0;
+        }
+    }
+    return -1;
+}
+
 // sig_atomic_t can be modified atomically, so a signal can't arrive in the middle of the operation
 static volatile sig_atomic_t running = 1;
 
 void handle_signal_interruption(int signal) {
+
     (void) signal;
     running = 0;
 }
@@ -36,7 +50,11 @@ int main(/* int argc, char *argv[] */ void) {
     printf("[19] pebble k380s bluetooth keyboard\n> ");
 
     if (scanf("%d", &event_number) != 1) {
-        fprintf(stderr, "!\n");
+        fprintf(stderr, "Invalid input!\n");
+        return 1;
+    }
+    if (contains(event_number) != 0) {
+        fprintf(stderr, "Invalid device!\n");
         return 1;
     }
 
@@ -88,13 +106,9 @@ int main(/* int argc, char *argv[] */ void) {
 
             // mouse wireless
             case 5:
-                
-                break;
-
-            // touchpad
-            case 10:
 
                 switch (event.type) {
+
                     case EV_KEY:
                         char *state;
                         if (event.value == 1) {
@@ -102,10 +116,60 @@ int main(/* int argc, char *argv[] */ void) {
                         } else if (event.value == 0) {
                             state = "RELEASE";
                         } else {
-                            state = "REPEAT";
+                            state = "HOLD";
                         }
                         printf("[%ld.%06ld] EV_KEY | code: %3u | %s\n", event.time.tv_sec, event.time.tv_usec, event.code, state);
                         break;
+
+                    case EV_REL:
+                        char *direction;
+                        if (event.code == REL_X) {
+                            if (event.value > 0) {
+                                direction = "RIGHT";
+                            } else {
+                                direction = "LEFT";
+                            }
+                            printf("[%ld.%06ld] EV_REL | X_MOVEMENT = %d %s\n", event.time.tv_sec, event.time.tv_usec, event.value, direction);
+                        } else if (event.code == REL_Y) {
+                            if (event.value < 0) {
+                                direction = "UP";
+                            } else {
+                                direction = "DOWN";
+                            }
+                            printf("[%ld.%06ld] EV_REL | Y_MOVEMENT = %d %s\n", event.time.tv_sec, event.time.tv_usec, event.value, direction);
+                        } else if (event.code == REL_WHEEL) {
+                            if (event.value > 0) {
+                                direction = "SCROLL UP";
+                            } else {
+                                direction = "SCROLL DOWN";
+                            }
+                            printf("[%ld.%06ld] EV_REL | SCROLL = %d %s\n", event.time.tv_sec, event.time.tv_usec, event.value, direction);
+                        } else {
+                            printf("[%ld.%06ld] EV_REL | code: %u | val: %d\n", event.time.tv_sec, event.time.tv_usec, event.code, event.value);
+                        }
+                
+                        break;
+                }
+                
+                break;
+
+            // touchpad
+            case 10:
+
+                switch (event.type) {
+
+                    case EV_KEY:
+                        char *state;
+                        if (event.value == 1) {
+                            state = "PRESS";
+                        } else if (event.value == 0) {
+                            state = "RELEASE";
+                        } else {
+                            state = "HOLD";
+                        }
+                        printf("[%ld.%06ld] EV_KEY | code: %3u | %s\n", event.time.tv_sec, event.time.tv_usec, event.code, state);
+                        break;
+
                     case EV_ABS:
                         if (event.code == ABS_X || event.code == ABS_MT_POSITION_X) {
                             printf("[%ld.%06ld] EV_ABS | X = %d\n", event.time.tv_sec, event.time.tv_usec, event.value);
@@ -133,7 +197,7 @@ int main(/* int argc, char *argv[] */ void) {
                         } else if (event.value == 0) {
                             state = "RELEASE";
                         } else {
-                            state = "REPEAT";
+                            state = "HOLD";
                         }
                         printf("[%ld.%06ld] EV_KEY | code: %3u | %s\n", event.time.tv_sec, event.time.tv_usec, event.code, state);
 
